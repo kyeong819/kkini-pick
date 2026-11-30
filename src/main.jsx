@@ -9,6 +9,20 @@ const niceDate = date => date.slice(5).replace('-', '.') + ' (' + days[weekday(d
 const menus = ['지도', '마이픽', '내 기록']
 const reasons = ['가격', '거리', '대기시간', '메뉴', '기타']
 
+async function visitThumbnail(file) {
+  const image = await createImageBitmap(file)
+  try {
+    const scale = Math.min(1, 320 / Math.max(image.width, image.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(image.width * scale))
+    canvas.height = Math.max(1, Math.round(image.height * scale))
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL('image/jpeg', 0.8)
+  } finally {
+    image.close()
+  }
+}
+
 function App() {
   const [state, setState] = useState(loadState)
   const [view, setView] = useState('지도')
@@ -16,6 +30,8 @@ function App() {
   const [mapSelection, setMapSelection] = useState(null)
   const [mapCenterRevision, setMapCenterRevision] = useState(0)
   const [draft, setDraft] = useState(state.filters)
+  const [priceError, setPriceError] = useState('')
+  const [showPicks, setShowPicks] = useState(false)
   const [active, setActive] = useState(null)
   const [notice, setNotice] = useState('')
   const [storageError, setStorageError] = useState(false)
@@ -53,6 +69,7 @@ function App() {
     setDetail(null)
     setMapSelection(null)
     setNotice('')
+    setShowPicks(false)
     window.scrollTo(0, 0)
   }
 
@@ -97,18 +114,35 @@ function App() {
     setNotice('식당을 골랐어요! 30분 뒤 기록 창이 열려요.')
   }
 
-  function save(item, actual, rating, reason) {
+  function applyFilters(event) {
+    event.preventDefault()
+    if (draft.minBudget !== '' && draft.budget !== '' && Number(draft.minBudget) > Number(draft.budget)) {
+      setPriceError('최소 예산은 최대 예산보다 클 수 없어요.')
+      return
+    }
+    setPriceError('')
+    setState(previous => ({ ...previous, filters: draft }))
+  }
+
+  function save(item, actual, rating, reason, photo) {
     const restaurant = restaurantForRecord(item.restaurantId)
     const { id, date, predicted, restaurantId } = item
-    const visit = { id, date, predicted, restaurantId, name: restaurant.name, category: restaurant.category, actual, rating, reason }
-    setState(previous => ({
-      ...previous,
-      visits: [...previous.visits, visit],
-      pending: previous.pending.filter(entry => entry.id !== id),
-    }))
+    const visit = { id, date, predicted, restaurantId, name: restaurant.name, category: restaurant.category, actual, rating, reason, ...(photo && { photo }) }
+    const next = {
+      ...state,
+      visits: [...visits, visit],
+      pending: pending.filter(entry => entry.id !== id),
+    }
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next))
+    } catch {
+      return false
+    }
+    setState(next)
     setActive(null)
     navigate('내 기록')
     setNotice(actual - predicted >= 5 ? '기록을 저장했어요. 이 식당의 예측 대기시간에 10분을 더했어요.' : '방문 기록을 저장했어요.')
+    return true
   }
 
   function reset() {
@@ -116,6 +150,7 @@ function App() {
     const fresh = initialState()
     setState(fresh)
     setDraft(fresh.filters)
+    setPriceError('')
     setActive(null)
     navigate('지도')
   }
@@ -137,11 +172,13 @@ function App() {
             <div><p className="eyebrow">캠퍼스 점심 지도</p><h1>오늘 뭐 먹지<span>?</span></h1><p>예산과 시간에 딱 맞는 캠퍼스 근처 한 끼를 찾아봐요.</p></div>
             <div className="lunch" aria-hidden="true"><span>✦</span> 🍱 <span>✦</span></div>
           </section>
-          <form className="panel filter" onSubmit={event => { event.preventDefault(); setState(previous => ({ ...previous, filters: draft })) }}>
-            <label>💰 최대 예산 <div className="input-unit"><input type="number" min="0" required value={draft.budget} onChange={event => setDraft({ ...draft, budget: event.target.value })} /><span>원</span></div></label>
+          <form className="panel filter" onSubmit={applyFilters}>
+            <label>💰 최소 예산 <div className="input-unit"><input type="number" min="0" placeholder="제한 없음" value={draft.minBudget} onChange={event => { setPriceError(''); setDraft({ ...draft, minBudget: event.target.value }) }} /><span>원</span></div></label>
+            <label>💰 최대 예산 <div className="input-unit"><input type="number" min="0" placeholder="제한 없음" value={draft.budget} onChange={event => { setPriceError(''); setDraft({ ...draft, budget: event.target.value }) }} /><span>원</span></div></label>
             <label>⏱ 허용 대기 <div className="input-unit"><input type="number" min="0" required value={draft.maxWait} onChange={event => setDraft({ ...draft, maxWait: event.target.value })} /><span>분</span></div></label>
             <label>🍴 선호 메뉴 <select value={draft.category} onChange={event => setDraft({ ...draft, category: event.target.value })}>{categories.map(category => <option key={category}>{category}</option>)}</select></label>
             <button className="primary">조건 적용</button>
+            {priceError && <p role="alert" className="notice filter-error">{priceError}</p>}
           </form>
           <div className="dashboard">
             <section className="panel map-card">
@@ -158,10 +195,18 @@ function App() {
                 onClose={() => setMapSelection(null)} onDetails={() => openDetail(selectedOnMap.id)} />}
             </section>
             <section className="panel picks">
-              <div className="section-title"><h2>오늘의 추천</h2><span className="badge">{picks.length}곳</span></div>
-              <p className="muted">{won(Number(filters.budget))} 이하 · {filters.maxWait}분 이내 · {filters.category}</p>
-              {picks.length ? picks.map(restaurant => <RestaurantCard key={restaurant.id} restaurant={restaurant} onOpen={openDetail} />)
-                : <p className="empty">확인된 가격으로 조건에 맞는 식당이 없어요. 예산, 대기시간 또는 음식 종류를 바꿔 보세요.</p>}
+              <button className="secondary" aria-expanded={showPicks} aria-controls="recommendations" onClick={() => setShowPicks(!showPicks)}>
+                {showPicks ? '추천 목록 닫기' : '추천 목록 보기'}
+              </button>
+              <div id="recommendations" hidden={!showPicks}>
+                <div className="section-title"><h2>오늘의 추천</h2><span className="badge">{picks.length}곳</span></div>
+                <p className="muted">{[
+                  filters.minBudget !== '' && won(Number(filters.minBudget)) + ' 이상',
+                  filters.budget !== '' && won(Number(filters.budget)) + ' 이하',
+                ].filter(Boolean).join(' · ') || '가격 제한 없음'} · {filters.maxWait}분 이내 · {filters.category}</p>
+                {picks.length ? picks.map(restaurant => <RestaurantCard key={restaurant.id} restaurant={restaurant} onOpen={openDetail} />)
+                  : <p className="empty">조건에 맞는 식당이 없어요. 예산, 대기시간 또는 음식 종류를 바꿔 보세요.</p>}
+              </div>
             </section>
           </div>
         </> : view === '마이픽' ? <MyPick visits={visits} date={date} dining={dining} openDetail={openDetail} />
@@ -176,7 +221,7 @@ function App() {
 }
 
 function RestaurantCard({ restaurant, onOpen }) {
-  const prices = restaurant.menu.map(([, price]) => price).filter(Number.isFinite)
+  const prices = restaurant.matchingPrices ?? restaurant.menu.map(([, price]) => price).filter(Number.isFinite)
   return <button className="pick-row" onClick={() => onOpen(restaurant.id)}>
     <span className="food-icon" aria-hidden="true">{restaurant.icon}</span>
     <span className="pick-copy">
@@ -298,26 +343,51 @@ function Records({ date, visits, pending, dining, onOpen }) {
     </form>
     {pending.length > 0 && <><h2>기록을 기다리는 식당</h2>{pending.map(item => <div className="line" key={item.id}><div><strong>{restaurantForRecord(item.restaurantId).name}</strong><br /><small>{niceDate(item.date)} · 예측 {item.predicted}분</small></div><button className="secondary" onClick={() => onOpen(item)}>지금 기록</button></div>)}</>}
     <h2>저장한 방문 ({visits.length})</h2>
-    {visits.length ? [...visits].reverse().map(item => <article className="line" key={item.id}><div><strong>{item.name}</strong><br /><small>{item.date} ({days[weekday(item.date)]}) · 예측 {item.predicted}분 · 실제 {item.actual}분{item.reason && ' · ' + item.reason}</small></div><span className="badge">{ratingLabels[item.rating]}</span></article>) : <p className="empty">아직 저장한 방문이 없어요.</p>}
+    {visits.length ? [...visits].reverse().map(item => <article className="line" key={item.id}><div><strong>{item.name}</strong><br /><small>{item.date} ({days[weekday(item.date)]}) · 예측 {item.predicted}분 · 실제 {item.actual}분{item.reason && ' · ' + item.reason}</small>
+      {typeof item.photo === 'string' && item.photo.startsWith('data:image/jpeg;base64,') && <img className="visit-photo" src={item.photo} alt={item.name + ' 음식 사진'} />}
+    </div><span className="badge">{ratingLabels[item.rating]}</span></article>) : <p className="empty">아직 저장한 방문이 없어요.</p>}
   </section>
 }
 
 function VisitForm({ item, onClose, onSave }) {
   const restaurant = restaurantForRecord(item.restaurantId)
   const dialog = React.useRef(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
   useEffect(() => { dialog.current.showModal() }, [])
-  return <dialog ref={dialog} onCancel={event => { event.preventDefault(); onClose() }}>
-    <form onSubmit={event => {
+  return <dialog ref={dialog} onCancel={event => { event.preventDefault(); if (!saving) onClose() }}>
+    <form onSubmit={async event => {
       event.preventDefault()
+      if (saving) return
       const data = new FormData(event.currentTarget)
-      onSave(item, Number(data.get('actual')), Number(data.get('rating')), data.get('reason'))
+      setSaving(true)
+      setError('')
+      let photo
+      try {
+        const file = data.get('photo')
+        if (file.name) photo = await visitThumbnail(file)
+      } catch {
+        setError('사진을 열 수 없어요. 다른 사진을 선택하거나 첨부를 지워 주세요.')
+        setSaving(false)
+        return
+      }
+      if (!onSave(item, Number(data.get('actual')), Number(data.get('rating')), data.get('reason'), photo)) {
+        setError('브라우저에 기록을 저장할 수 없어요. 사진을 첨부했다면 지운 뒤 다시 시도해 주세요.')
+        setSaving(false)
+      }
     }}>
-      <div className="section-title"><h2>오늘의 한 끼는 어땠나요?</h2><button type="button" className="quiet" onClick={onClose}>닫기</button></div>
+      <div className="section-title"><h2>오늘의 한 끼는 어땠나요?</h2><button type="button" className="quiet" onClick={onClose} disabled={saving}>닫기</button></div>
       <p>{restaurant.icon} <strong>{restaurant.name}</strong> · {niceDate(item.date)} · 예측 {item.predicted}분</p>
       <label>실제 대기시간(분)<input autoFocus name="actual" type="number" min="0" required /></label>
       <fieldset><legend>만족도</legend><div className="ratings">{ratingLabels.map((label, index) => <label key={label}><input name="rating" type="radio" value={index} required />{label}</label>)}</div></fieldset>
       <label>식당 선택 이유 (선택)<select name="reason"><option value="">선택 안 함</option>{reasons.map(reason => <option key={reason}>{reason}</option>)}</select></label>
-      <button className="primary full">기록 저장</button>
+      <label>음식 사진 1장 (선택)<input name="photo" type="file" accept="image/*" disabled={saving} onChange={() => setError('')} /></label>
+      <button type="button" className="quiet" disabled={saving} onClick={event => {
+        event.currentTarget.form.elements.photo.value = ''
+        setError('')
+      }}>첨부 지우기</button>
+      {error && <p role="alert" className="notice">{error}</p>}
+      <button className="primary full" disabled={saving}>{saving ? '저장 중…' : '기록 저장'}</button>
     </form>
   </dialog>
 }

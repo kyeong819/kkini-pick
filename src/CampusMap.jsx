@@ -146,7 +146,7 @@ export default function CampusMap({ location, selectedId, onSelect, centerRevisi
           <summary aria-label="지도 도움말" title="지도 도움말">?</summary>
           <div className="map-help-copy">
             <p>마커를 눌러 식당을 확인하고, +와 −로 지도를 확대하거나 축소할 수 있어요.</p>
-            <p className="map-recommendation-key">초록 점은 추천 식당이에요. 가격이 확인된 메뉴만 예산 추천에 반영되며, 예상 대기시간과 혼잡도는 예시예요.</p>
+            <p className="map-recommendation-key">초록 점은 추천 식당이에요. 예산을 설정하면 범위에 드는 가격이 확인된 식당만 추천해요. 예상 대기시간과 혼잡도는 예시예요.</p>
             <p>거리는 {location ? '내 위치' : '학교'} 기준 직선거리예요. 실제 이동 거리는 달라요.
               {location ? ` GPS 정확도 약 ±${Math.ceil(location.accuracy)} m.` : <> <a href={campus.source} target="_blank" rel="noreferrer">학교 기준점 확인</a></>}
             </p>

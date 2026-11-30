@@ -54,7 +54,7 @@ export function tomorrow(date) {
 export function initialState() {
   return {
     date: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date()),
-    filters: { budget: 10000, maxWait: 10, category: '전체' },
+    filters: { minBudget: '', budget: 10000, maxWait: 10, category: '전체' },
     visits: [],
     pending: [],
   }
@@ -69,7 +69,8 @@ export function loadState() {
     return {
       date: validDate(saved.date) ? saved.date : defaults.date,
       filters: {
-        budget: validNumber(filters.budget) ? Number(filters.budget) : defaults.filters.budget,
+        minBudget: validNumber(filters.minBudget) ? Number(filters.minBudget) : defaults.filters.minBudget,
+        budget: filters.budget === '' || validNumber(filters.budget) ? filters.budget : defaults.filters.budget,
         maxWait: validNumber(filters.maxWait) ? Number(filters.maxWait) : defaults.filters.maxWait,
         category: categories.includes(filters.category) ? filters.category : defaults.filters.category,
       },
@@ -126,11 +127,17 @@ export function crowdLabel(wait) {
 }
 
 export function recommend(dining, filters) {
+  const min = filters.minBudget === '' || filters.minBudget == null ? -Infinity : Number(filters.minBudget)
+  const max = filters.budget === '' ? Infinity : Number(filters.budget)
   const sorted = dining.filter(restaurant =>
     restaurant.wait <= filters.maxWait &&
-    restaurant.menu.some(([, price]) => Number.isFinite(price) && price <= filters.budget) &&
     (filters.category === '전체' || restaurant.category === filters.category),
-  ).sort((a, b) => Boolean(a.offset) - Boolean(b.offset) || a.wait - b.wait || compareDistance(a, b))
+  ).flatMap(restaurant => {
+    if (min === -Infinity && max === Infinity) return [restaurant]
+    const matchingPrices = restaurant.menu.map(([, price]) => price)
+      .filter(price => Number.isFinite(price) && price >= min && price <= max)
+    return matchingPrices.length ? [{ ...restaurant, matchingPrices }] : []
+  }).sort((a, b) => Boolean(a.offset) - Boolean(b.offset) || a.wait - b.wait || compareDistance(a, b))
   const first = sorted.find(restaurant => !restaurant.blockedFirst)
   const remaining = sorted.filter(restaurant => restaurant !== first)
   return [

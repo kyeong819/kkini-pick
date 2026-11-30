@@ -46,6 +46,14 @@ const listings = [
     source: 'https://place.clariosync.com/p/708745/탕화쿵푸마라탕-한밭대점' },
   { id: 'hb-isaac', name: '이삭토스트 한밭대점', icon: '🥪', category: '분식',
     street: hakha + '51', menu: [], source: 'https://dining.ayo.pe.kr/snack/1808f35d5f84707cdb27304e10f7b99c' },
+  { id: 'hb-bubu', name: '부부반점', icon: '🥢', category: '중식',
+    street: '수통골로55번길 196 지하 1층', menu: [['짜장면', 4000], ['짬뽕', 4500], ['간짜장', 6000]],
+    source: 'https://www.diningcode.com/profile.php?rid=PPA0Qm6wDwtV' },
+  { id: 'hb-hwanggung', name: '황궁쟁반짜장 덕명점', icon: '🥢', category: '중식',
+    street: hakha + '121 101호', position: { latitude: 36.3491421, longitude: 127.2977433 },
+    menu: [['짜장면', null], ['군만두', null]],
+    source: 'https://www.diningcode.com/rank/덕명동-만두',
+    coordinateSource: 'https://findby.co.kr/details/34159-302004301529-st-652b1f2d8c641f9e3893f7d4' },
 ]
 
 export const restaurants = listings.map(({ street, ...restaurant }) => {
