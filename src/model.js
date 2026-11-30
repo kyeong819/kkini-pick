@@ -43,6 +43,8 @@ export function requestLocation(geolocation, onSuccess, onError) {
 }
 
 export const storageKey = 'kkini-pick.v1'
+const seoulDateFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' })
+export const seoulDate = now => seoulDateFormat.format(now)
 export const dateObject = date => new Date(date + 'T00:00:00Z')
 export const weekday = date => dateObject(date).getUTCDay()
 export function tomorrow(date) {
@@ -53,7 +55,6 @@ export function tomorrow(date) {
 
 export function initialState() {
   return {
-    date: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date()),
     filters: { minBudget: '', budget: 10000, maxWait: 10, category: '전체' },
     visits: [],
     pending: [],
@@ -67,7 +68,6 @@ export function loadState() {
     if (!saved) return defaults
     const filters = saved.filters ?? {}
     return {
-      date: validDate(saved.date) ? saved.date : defaults.date,
       filters: {
         minBudget: validNumber(filters.minBudget) ? Number(filters.minBudget) : defaults.filters.minBudget,
         budget: filters.budget === '' || validNumber(filters.budget) ? filters.budget : defaults.filters.budget,

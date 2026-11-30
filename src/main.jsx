@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { campus, categories, crowdLabel, days, formatDistance, hours, initialState, loadState, newVisitId, predict, ratingLabels, recommend, requestLocation, restaurantForRecord, restaurants, storageKey, straightDistance, summarize, tomorrow, weekday } from './model'
+import { campus, categories, crowdLabel, days, formatDistance, hours, initialState, loadState, newVisitId, predict, ratingLabels, recommend, requestLocation, restaurantForRecord, restaurants, seoulDate, storageKey, straightDistance, summarize, tomorrow, weekday } from './model'
 import CampusMap from './CampusMap'
 import './style.css'
 
@@ -30,6 +30,8 @@ async function visitThumbnail(file) {
 }
 
 function App() {
+  const [today, setToday] = useState(() => seoulDate(Date.now()))
+  const [demoDate, setDemoDate] = useState(null)
   const [state, setState] = useState(() => ({
     ...loadState(),
     filters: initialState().filters,
@@ -48,7 +50,8 @@ function App() {
   const [location, setLocation] = useState(null)
   const [locating, setLocating] = useState(false)
   const [locationError, setLocationError] = useState('')
-  const { date, visits, pending, filters } = state
+  const { visits, pending, filters } = state
+  const date = demoDate ?? today
   const distanceOrigin = location ? '내 위치' : '국립한밭대학교 유성덕명캠퍼스'
   const dining = restaurants.map(restaurant => ({
     ...predict(restaurant, date, visits),
@@ -66,6 +69,28 @@ function App() {
   const current = dining.find(restaurant => restaurant.id === detail)
   const selectedOnMap = matches.find(restaurant => restaurant.id === mapSelection) ??
     dining.find(restaurant => restaurant.id === mapSelection)
+
+  useEffect(() => {
+    let timer
+    function refreshDate() {
+      clearTimeout(timer)
+      const now = Date.now()
+      const date = seoulDate(now)
+      setToday(date)
+      const midnight = Date.parse(tomorrow(date) + 'T00:00:00+09:00')
+      timer = setTimeout(refreshDate, Math.min(midnight - now, 60_000))
+    }
+    refreshDate()
+    document.addEventListener('visibilitychange', refreshDate)
+    window.addEventListener('focus', refreshDate)
+    window.addEventListener('pageshow', refreshDate)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', refreshDate)
+      window.removeEventListener('focus', refreshDate)
+      window.removeEventListener('pageshow', refreshDate)
+    }
+  }, [])
 
   useEffect(() => {
     try {
@@ -199,6 +224,7 @@ function App() {
     const fresh = initialState()
     setState(fresh)
     setDraft(fresh.filters)
+    setDemoDate(null)
     setPriceError('')
     setActive(null)
     navigate('지도')
@@ -209,7 +235,7 @@ function App() {
       <div className="header-inner">
         <button className="brand" onClick={() => navigate('지도')}><span className="brand-icon" aria-hidden="true">🍙</span><span>끼니픽<small>KKINI PICK</small></span></button>
         <nav aria-label="주 메뉴">{menus.map((label, index) => <button key={label} aria-current={view === label ? 'page' : undefined} onClick={() => navigate(label)}><span aria-hidden="true">{['🗺️', '💚', '📝'][index]}</span> {label}</button>)}</nav>
-        <span className="date">{niceDate(date)} 점심</span>
+        <span className="date">{niceDate(today)} 점심</span>
       </div>
     </header>
     <main>
@@ -259,7 +285,7 @@ function App() {
           ? <MyPick visits={visits} date={date} dining={dining} openDetail={openDetail} />
           : <Records date={date} visits={visits} pending={pending} dining={dining} onOpen={setActive} />}
         </div>}
-      {demoMode && <footer><span>끼니픽 · 테스트 도구</span><div><button className="secondary" onClick={() => { setState(previous => ({ ...previous, date: tomorrow(previous.date) })); setNotice('테스트 날짜가 하루 바뀌었어요.') }}>다음 날로 이동</button><button className="quiet" onClick={reset}>처음부터 다시</button></div></footer>}
+      {demoMode && <footer><span>끼니픽 · 테스트 도구{demoDate && ' · ' + niceDate(demoDate)}</span><div><button className="secondary" onClick={() => { setDemoDate(previous => tomorrow(previous ?? today)); setNotice('테스트 날짜가 하루 바뀌었어요.') }}>다음 날로 이동</button><button className="quiet" onClick={reset}>처음부터 다시</button></div></footer>}
     </main>
     {active && <VisitForm key={active.id} item={active} onSave={save} onClose={() => {
       setState(previous => ({ ...previous, pending: previous.pending.map(item => item.id === active.id && item.due <= Date.now() ? { ...item, due: Date.now() + 5 * 60 * 1000 } : item) }))
