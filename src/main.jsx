@@ -30,7 +30,10 @@ async function visitThumbnail(file) {
 }
 
 function App() {
-  const [state, setState] = useState(loadState)
+  const [state, setState] = useState(() => ({
+    ...loadState(),
+    filters: initialState().filters,
+  }))
   const [view, setView] = useState('지도')
   const [detail, setDetail] = useState(null)
   const detailReturn = useRef(null)
