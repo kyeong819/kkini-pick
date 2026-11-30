@@ -71,7 +71,7 @@ export function loadState() {
       filters: {
         minBudget: validNumber(filters.minBudget) ? Number(filters.minBudget) : defaults.filters.minBudget,
         budget: filters.budget === '' || validNumber(filters.budget) ? filters.budget : defaults.filters.budget,
-        maxWait: validNumber(filters.maxWait) ? Number(filters.maxWait) : defaults.filters.maxWait,
+        maxWait: filters.maxWait === '' || validNumber(filters.maxWait) ? filters.maxWait : defaults.filters.maxWait,
         category: categories.includes(filters.category) ? filters.category : defaults.filters.category,
       },
       visits: Array.isArray(saved.visits)
@@ -102,7 +102,7 @@ function validNumber(value) {
 
 function validVisit(item) {
   return item && typeof item.id === 'string' && validDate(item.date) &&
-    Number.isFinite(item.predicted) && item.predicted >= 0 &&
+    (item.predicted === null || (Number.isFinite(item.predicted) && item.predicted >= 0)) &&
     restaurantRecords.has(item.restaurantId)
 }
 
@@ -114,8 +114,11 @@ export function newVisitId() {
 export function predict(restaurant, date, visits, hour = 12) {
   const history = visits.filter(visit => visit.restaurantId === restaurant.id)
   const last = history.at(-1)
-  const offset = last && last.actual - last.predicted >= 5 ? 10 : 0
   const blockedFirst = history.slice(-2).length === 2 && history.slice(-2).every(visit => visit.rating === 0)
+  if (!Number.isFinite(restaurant.wait)) {
+    return { ...restaurant, wait: null, offset: 0, blockedFirst, queue: null, crowd: null }
+  }
+  const offset = Number.isFinite(last?.predicted) && last.actual - last.predicted >= 5 ? 10 : 0
   const dayOffset = (weekday(date) + restaurant.id.length) % 3 - 1
   const base = Math.max(0, restaurant.wait + dayOffset - Math.abs(hour - 12) * 3)
   const wait = base + offset
@@ -130,20 +133,23 @@ export function recommend(dining, filters) {
   const min = filters.minBudget === '' || filters.minBudget == null ? -Infinity : Number(filters.minBudget)
   const max = filters.budget === '' ? Infinity : Number(filters.budget)
   const sorted = dining.filter(restaurant =>
-    restaurant.wait <= filters.maxWait &&
+    (filters.maxWait === '' || (Number.isFinite(restaurant.wait) && restaurant.wait <= filters.maxWait)) &&
     (filters.category === '전체' || restaurant.category === filters.category),
   ).flatMap(restaurant => {
     if (min === -Infinity && max === Infinity) return [restaurant]
-    const matchingPrices = restaurant.menu.map(([, price]) => price)
-      .filter(price => Number.isFinite(price) && price >= min && price <= max)
-    return matchingPrices.length ? [{ ...restaurant, matchingPrices }] : []
-  }).sort((a, b) => Boolean(a.offset) - Boolean(b.offset) || a.wait - b.wait || compareDistance(a, b))
+    const matchingMenu = restaurant.menu.filter(([, price]) => Number.isFinite(price) && price >= min && price <= max)
+    return matchingMenu.length ? [{ ...restaurant, matchingMenu }] : []
+  }).sort((a, b) => Number(a.wait == null) - Number(b.wait == null) ||
+    Boolean(a.offset) - Boolean(b.offset) || a.wait - b.wait || compareDistance(a, b))
   const first = sorted.find(restaurant => !restaurant.blockedFirst)
   const remaining = sorted.filter(restaurant => restaurant !== first)
-  return [
-    ...(first ? [{ ...first, rank: 1 }] : []),
-    ...remaining.slice(0, 2).map((restaurant, index) => ({ ...restaurant, rank: index + 2 })),
-  ]
+  return {
+    matches: sorted,
+    picks: [
+      ...(first ? [{ ...first, rank: 1 }] : []),
+      ...remaining.slice(0, 2).map((restaurant, index) => ({ ...restaurant, rank: index + 2 })),
+    ],
+  }
 }
 
 export function summarize(visits, groupBy) {
