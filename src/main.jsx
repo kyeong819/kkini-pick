@@ -39,7 +39,6 @@ function App() {
   const [mapCenterRevision, setMapCenterRevision] = useState(0)
   const [draft, setDraft] = useState(state.filters)
   const [priceError, setPriceError] = useState('')
-  const [showPicks, setShowPicks] = useState(false)
   const [active, setActive] = useState(null)
   const [notice, setNotice] = useState('')
   const [storageError, setStorageError] = useState(false)
@@ -101,7 +100,6 @@ function App() {
     setDetail(null)
     setMapSelection(null)
     setNotice('')
-    setShowPicks(false)
     window.scrollTo(0, 0)
   }
 
@@ -249,14 +247,9 @@ function App() {
                 onClose={() => setMapSelection(null)} onDetails={event => openDetail(selectedOnMap.id, event.currentTarget)} />}
             </section>
             <section className="panel picks">
-              <button className="secondary" aria-expanded={showPicks} aria-controls="recommendations" onClick={() => setShowPicks(!showPicks)}>
-                {showPicks ? '추천 목록 닫기' : '추천 목록 보기'}
-              </button>
-              <div id="recommendations" hidden={!showPicks}>
-                <div className="section-title"><h2>오늘의 추천</h2><span className="badge">{matches.length}곳 중 {picks.length}곳 표시</span></div>
-                {picks.length ? picks.map(restaurant => <RestaurantCard key={restaurant.id} restaurant={restaurant} onOpen={openDetail} />)
-                  : <p className="empty">{noMatches}</p>}
-              </div>
+              <div className="section-title"><h2>오늘의 추천</h2><span className="badge">{matches.length}곳 중 {picks.length}곳 표시</span></div>
+              {picks.length ? picks.map(restaurant => <RestaurantCard key={restaurant.id} restaurant={restaurant} onOpen={openDetail} />)
+                : <p className="empty">{noMatches}</p>}
             </section>
           </div>
         </div> : <div hidden={Boolean(current)}>{view === '마이픽'
